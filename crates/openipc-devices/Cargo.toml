@@ -1,0 +1,25 @@
+[package]
+name = "openipc-devices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+openipc-core.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hex.workspace = true
+if-addrs.workspace = true
+md-5.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true

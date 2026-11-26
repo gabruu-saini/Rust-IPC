@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rust-IPC — OpenIPC Web Console</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --surface: #121b28;
+      --surface2: #192435;
+      --border: #25344b;
+      --text: #e6eef8;
+      --muted: #8ea1b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
+    .pill { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; background: rgba(56,189,248,.16); color: var(--accent); border: 1px solid rgba(56,189,248,.35); }
+    nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { cursor: pointer; border: 1px solid var(--border); background: var(--surface2); color: var(--text); padding: 7px 12px; border-radius: 7px; font-size: 0.86rem; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #05131e; border-color: var(--accent); font-weight: 600; }
+    button.danger { border-color: rgba(239,68,68,.5); color: #fca5a5; }
+    button.active { background: rgba(56,189,248,.2); border-color: var(--accent); color: var(--accent); }
+    main { padding: 18px 20px; max-width: 1440px; margin: 0 auto; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; gap: 12px; }
+    .grid-1 { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+    .tile { background: #070b11; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .tile-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--surface2); font-size: 0.85rem; }
+    .tile-video { position: relative; aspect-ratio: 16 / 9; background: #04070c; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .tile-video img { width: 100%; height: 100%; object-fit: contain; }
+    .tile-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, textarea { background: #091019; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.86rem; }
+    textarea { width: 100%; min-height: 220px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .online { background: var(--ok); }
+    .offline { background: var(--err); }
+    .attention { background: var(--warn); }
+    .unknown { background: var(--muted); }
+    .hidden { display: none !important; }
+    .login-box { max-width: 380px; margin: 72px auto; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .ptz-pad { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; justify-content: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Rust-IPC</span>
+      <span class="pill">OpenIPC Web Console</span>
+    </div>
+    <nav id="nav-tabs" class="hidden">
+      <button class="active" data-tab="live">Live Grid</button>
+      <button data-tab="cameras">Cameras &amp; Discovery</button>
+      <button data-tab="majestic">Majestic Control</button>
+      <button data-tab="archive">Snapshots &amp; Recordings</button>
+      <button data-tab="health">Events &amp; Health</button>
+      <button id="btn-logout" class="danger">Logout</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="login-view" class="card login-box">
+      <h2>Sign in</h2>
+      <p class="muted">Authenticate to access your OpenIPC cameras and console.</p>
+      <form id="login-form" class="grid" style="gap:10px">
+        <input id="login-user" placeholder="Username" value="admin" required />
+        <input id="login-pass" type="password" placeholder="Password" required />
+        <button class="primary" type="submit">Log in</button>
+        <div id="login-error" class="muted" style="color:#fca5a5"></div>
+      </form>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <div id="tab-live" class="tab-panel">
+        <div class="card row" style="justify-content:space-between">
+          <div class="row">
+            <strong>Grid Size:</strong>
+            <button data-grid="1">1×1</button>
+            <button data-grid="2" class="active">2×2</button>
+            <button data-grid="3">3×3</button>
+            <button data-grid="4">4×4</button>
+          </div>
+          <div class="row">
+            <button id="btn-refresh-live">Reconnect Streams</button>
+          </div>
+        </div>
+        <div id="live-grid" class="grid grid-2"></div>
+        <div id="ptz-panel" class="card hidden">
+          <div class="row" style="justify-content:space-between">
+            <strong id="ptz-title">PTZ Control</strong>
+            <button id="ptz-close">Close</button>
+          </div>
+          <div class="ptz-pad">
+            <div></div><button onclick="ptzStep(0, 0.4, 0)">▲</button><div></div>
+            <button onclick="ptzStep(-0.4, 0, 0)">◀</button>
+            <button onclick="ptzHome()">⌂</button>
+            <button onclick="ptzStep(0.4, 0, 0)">▶</button>
+            <button onclick="ptzStep(0, 0, -0.3)">Z-</button>
+            <button onclick="ptzStep(0, -0.4, 0)">▼</button>
+            <button onclick="ptzStep(0, 0, 0.3)">Z+</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-cameras" class="tab-panel hidden">
+        <div class="card">
+          <h3>Add Camera (Auto-Probe ONVIF / Majestic)</h3>
+          <div class="row">
+            <input id="cam-host" placeholder="192.168.1.10 or rtsp://..." style="min-width:240px" />
+            <input id="cam-name" placeholder="Name (optional)" />
+            <input id="cam-user" placeholder="Username (root)" />
+            <input id="cam-pass" type="password" placeholder="Password" />
+            <button class="primary" id="btn-add-cam">Connect &amp; Add</button>
+          </div>
+          <div id="cam-add-msg" class="muted" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between">
+            <h3>Network Discovery (WS-Discovery + mDNS + Sweep)</h3>
+            <div class="row">
+              <label class="row"><input type="checkbox" id="disc-sweep" /> Subnet Sweep</label>
+              <input id="disc-range" placeholder="Optional range e.g. 192.168.1.0/24" />
+              <button class="primary" id="btn-scan">Scan Network</button>
+            </div>
+          </div>
+          <div id="disc-results" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <h3>Configured Cameras</h3>
+          <table>
+            <thead><tr><th>Name</th><th>Host</th><th>Features</th><th>RTSP Main</th><th>Actions</th></tr></thead>
+            <tbody id="cam-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-majestic" class="tab-panel hidden">
+        <div class="card row" style="justify-content:space-between">
+          <div class="row">
+            <select id="maj-cam-select"></select>
+            <button class="primary" id="btn-maj-load">Load Config</button>
+            <button id="btn-maj-metrics">Load /metrics</button>
+          </div>
+          <div class="row">
+            <span>Night Mode:</span>
+            <button onclick="setNight('day')">Day</button>
+            <button onclick="setNight('night')">Night</button>
+            <button onclick="setNight('auto')">Auto</button>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="card">
+            <h3>Raw config.json</h3>
+            <textarea id="maj-raw"></textarea>
+            <div class="row" style="margin-top:10px">
+              <button class="primary" id="btn-maj-save-raw">Apply Raw Config</button>
+              <span id="maj-status" class="muted"></span>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Metrics &amp; Info</h3>
+            <pre id="maj-metrics" style="white-space:pre-wrap;font-size:0.8rem;max-height:300px;overflow:auto"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-archive" class="tab-panel hidden">
+        <div class="card">
+          <h3>Recent Snapshots</h3>
+          <div id="snap-grid" class="grid grid-4"></div>
+        </div>
+        <div class="card">
+          <h3>Recordings</h3>
+          <table>
+            <thead><tr><th>Started</th><th>Codec</th><th>Size</th><th>Path</th></tr></thead>
+            <tbody id="rec-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-health" class="tab-panel hidden">
+        <div class="card">
+          <h3>System Health Overview</h3>
+          <div id="health-rollup" class="row"></div>
+          <table style="margin-top:10px">
+            <thead><tr><th>Camera</th><th>Host</th><th>Status</th><th>Reason</th></tr></thead>
+            <tbody id="health-table"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Recent Events</h3>
+          <table>
+            <thead><tr><th>Time</th><th>Kind</th><th>Source</th><th>Summary</th></tr></thead>
+            <tbody id="events-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let cameras = [];
+    let activePtzCamId = null;
+    let activeSockets = [];
+    let gridSize = 2;
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      if (res.status === 401) {
+        showLogin();
+        throw new Error('Unauthorized');
+      }
+      return res;
+    }
+
+    function showLogin() {
+      closeSockets();
+      document.getElementById('login-view').classList.remove('hidden');
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('nav-tabs').classList.add('hidden');
+    }
+
+    function showApp() {
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('app-view').classList.remove('hidden');
+      document.getElementById('nav-tabs').classList.remove('hidden');
+    }
+
+    function closeSockets() {
+      activeSockets.forEach(ws => { try { ws.close(); } catch {} });
+      activeSockets = [];
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = document.getElementById('login-user').value;
+      const password = document.getElementById('login-pass').value;
+      const res = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user, password })
+      });
+      if (!res.ok) {
+        document.getElementById('login-error').textContent = 'Invalid credentials';
+        return;
+      }
+      document.getElementById('login-error').textContent = '';
+      showApp();
+      await loadAll();
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await fetch('/api/v1/auth/logout', { method: 'POST' });
+      showLogin();
+    });
+
+    document.querySelectorAll('#nav-tabs button[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#nav-tabs button[data-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-' + target).classList.remove('hidden');
+        if (target === 'archive') loadArchive();
+        if (target === 'health') loadHealth();
+      });
+    });
+
+    document.querySelectorAll('[data-grid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-grid]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        gridSize = Number(btn.getAttribute('data-grid'));
+        renderGrid();
+      });
+    });
+
+    document.getElementById('btn-refresh-live').addEventListener('click', () => renderGrid());
+
+    async function loadAll() {
+      const res = await api('/api/v1/cameras');
+      cameras = await res.json();
+      renderCameraTable();
+      renderMajesticSelect();
+      renderGrid();
+    }
+
+    function renderGrid() {
+      closeSockets();
+      const grid = document.getElementById('live-grid');
+      grid.className = 'grid grid-' + gridSize;
+      grid.innerHTML = '';
+      const visible = cameras.filter(c => c.includedInGrid);
+      if (visible.length === 0) {
+        grid.innerHTML = '<div class="card muted">No cameras configured yet. Go to Cameras & Discovery to add one.</div>';
+        return;
+      }
+      visible.forEach(cam => {
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        tile.innerHTML = `
+          <div class="tile-head">
+            <span>${cam.name}</span>
+            <span class="muted">${cam.host}</span>
+          </div>
+          <div class="tile-video"><img id="img-${cam.id}" alt="${cam.name}" /></div>
+          <div class="tile-foot">
+            <button onclick="takeSnapshot('${cam.id}')">Snapshot</button>
+            ${cam.hasPtz ? `<button onclick="openPtz('${cam.id}', '${cam.name}')">PTZ</button>` : ''}
+            <button onclick="startRec('${cam.id}')">Rec</button>
+            <button onclick="stopRec('${cam.id}')">Stop Rec</button>
+          </div>`;
+        grid.appendChild(tile);
+
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${proto}//${location.host}/api/v1/cameras/${cam.id}/live`);
+        ws.binaryType = 'blob';
+        let prevUrl = null;
+        ws.onmessage = (ev) => {
+          const img = document.getElementById('img-' + cam.id);
+          if (!img) return;
+          const url = URL.createObjectURL(ev.data);
+          img.src = url;
+          if (prevUrl) URL.revokeObjectURL(prevUrl);
+          prevUrl = url;
+        };
+        activeSockets.push(ws);
+      });
+    }
+
+    function renderCameraTable() {
+      const tbody = document.getElementById('cam-table');
+      tbody.innerHTML = cameras.map(c => `
+        <tr>
+          <td>${c.name}</td>
+          <td>${c.host}</td>
+          <td>${[c.isMajestic ? 'Majestic' : '', c.onvifEnabled ? 'ONVIF' : '', c.hasPtz ? 'PTZ' : ''].filter(Boolean).join(', ') || 'RTSP'}</td>
+          <td class="muted">${c.rtspMainUri}</td>
+          <td><button class="danger" onclick="deleteCam('${c.id}')">Delete</button></td>
+        </tr>`).join('');
+    }
+
+    function renderMajesticSelect() {
+      const sel = document.getElementById('maj-cam-select');
+      sel.innerHTML = cameras.map(c => `<option value="${c.id}">${c.name} (${c.host})</option>`).join('');
+    }
+
+    document.getElementById('btn-add-cam').addEventListener('click', async () => {
+      const host = document.getElementById('cam-host').value.trim();
+      const name = document.getElementById('cam-name').value.trim();
+      const username = document.getElementById('cam-user').value.trim();
+      const password = document.getElementById('cam-pass').value;
+      const msg = document.getElementById('cam-add-msg');
+      msg.textContent = 'Probing camera...';
+      const probeRes = await api('/api/v1/cameras/probe', {
+        method: 'POST',
+        body: JSON.stringify({ target: host, username: username || null, password: password || null })
+      });
+      const probe = await probeRes.json();
+      const addRes = await api('/api/v1/cameras', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name || probe.suggestedName,
+          host: probe.host,
+          httpPort: probe.httpPort,
+          onvifPort: probe.onvifPort,
+          rtspMainUri: probe.rtspMainUri,
+          rtspSubUri: probe.rtspSubUri,
+          username: username || null,
+          password: password || null,
+          onvifEnabled: probe.onvifEnabled,
+          onvifProfileToken: probe.onvifProfileToken,
+          hasPtz: probe.hasPtz,
+          isMajestic: probe.isMajestic,
+          chipModel: probe.chipModel,
+          firmwareVersion: probe.firmwareVersion,
+          includedInGrid: true
+        })
+      });
+      if (addRes.ok) {
+        msg.textContent = 'Camera added: ' + (probe.notes || []).join(' | ');
+        await loadAll();
+      } else {
+        msg.textContent = 'Failed to add camera';
+      }
+    });
+
+    async function deleteCam(id) {
+      await api('/api/v1/cameras/' + id, { method: 'DELETE' });
+      await loadAll();
+    }
+
+    document.getElementById('btn-scan').addEventListener('click', async () => {
+      const sweep = document.getElementById('disc-sweep').checked;
+      const customRanges = document.getElementById('disc-range').value.trim() || null;
+      const out = document.getElementById('disc-results');
+      out.innerHTML = '<span class="muted">Scanning network...</span>';
+      const res = await api('/api/v1/discovery/scan', {
+        method: 'POST',
+        body: JSON.stringify({ enableSubnetSweep: sweep, customRanges })
+      });
+      const list = await res.json();
+      if (!list.length) {
+        out.innerHTML = '<span class="muted">No devices found.</span>';
+        return;
+      }
+      out.innerHTML = `<table><thead><tr><th>Host</th><th>Name / Model</th><th>Protocols</th><th></th></tr></thead><tbody>` +
+        list.map(d => `<tr>
+          <td>${d.host}</td>
+          <td>${d.name || d.model || 'Unknown'} ${d.isOpenipc ? '<span class="pill">OpenIPC</span>' : ''}</td>
+          <td>${(d.protocols || []).join(', ')}</td>
+          <td><button onclick="quickAdd('${d.host}', '${d.name || ''}')">Add</button></td>
+        </tr>`).join('') + '</tbody></table>';
+    });
+
+    async function quickAdd(host, name) {
+      document.getElementById('cam-host').value = host;
+      document.getElementById('cam-name').value = name;
+      document.getElementById('btn-add-cam').click();
+    }
+
+    function openPtz(id, name) {
+      activePtzCamId = id;
+      document.getElementById('ptz-title').textContent = 'PTZ — ' + name;
+      document.getElementById('ptz-panel').classList.remove('hidden');
+    }
+    document.getElementById('ptz-close').addEventListener('click', () => {
+      document.getElementById('ptz-panel').classList.add('hidden');
+    });
+    async function ptzStep(panX, tiltY, zoom) {
+      if (!activePtzCamId) return;
+      await api(`/api/v1/cameras/${activePtzCamId}/ptz/step`, {
+        method: 'POST',
+        body: JSON.stringify({ panX, tiltY, zoom, speed: 0.5 })
+      });
+    }
+    async function ptzHome() {
+      if (!activePtzCamId) return;
+      await api(`/api/v1/cameras/${activePtzCamId}/ptz/home`, { method: 'POST', body: JSON.stringify({ speed: 0.5 }) });
+    }
+
+    async function takeSnapshot(id) {
+      await api(`/api/v1/cameras/${id}/snapshots`, { method: 'POST', body: '{}' });
+    }
+    async function startRec(id) {
+      await api(`/api/v1/cameras/${id}/recordings/start`, { method: 'POST', body: '{}' });
+    }
+    async function stopRec(id) {
+      await api(`/api/v1/cameras/${id}/recordings/stop`, { method: 'POST', body: '{}' });
+    }
+
+    document.getElementById('btn-maj-load').addEventListener('click', async () => {
+      const id = document.getElementById('maj-cam-select').value;
+      const res = await api(`/api/v1/cameras/${id}/majestic`);
+      const data = await res.json();
+      document.getElementById('maj-raw').value = data.rawJson || '';
+      document.getElementById('maj-metrics').textContent = JSON.stringify(data.info || {}, null, 2);
+    });
+    document.getElementById('btn-maj-save-raw').addEventListener('click', async () => {
+      const id = document.getElementById('maj-cam-select').value;
+      const rawJson = document.getElementById('maj-raw').value;
+      const res = await api(`/api/v1/cameras/${id}/majestic/raw`, { method: 'POST', body: JSON.stringify({ rawJson }) });
+      document.getElementById('maj-status').textContent = res.ok ? 'Saved!' : 'Error saving config';
+    });
+    document.getElementById('btn-maj-metrics').addEventListener('click', async () => {
+      const id = document.getElementById('maj-cam-select').value;
+      const res = await api(`/api/v1/cameras/${id}/majestic/metrics`);
+      const data = await res.json();
+      document.getElementById('maj-metrics').textContent = JSON.stringify(data, null, 2);
+    });
+    async function setNight(mode) {
+      const id = document.getElementById('maj-cam-select').value;
+      await api(`/api/v1/cameras/${id}/majestic/night`, { method: 'POST', body: JSON.stringify({ mode }) });
+    }
+
+    async function loadArchive() {
+      const [sRes, rRes] = await Promise.all([api('/api/v1/snapshots'), api('/api/v1/recordings')]);
+      const snaps = await sRes.json();
+      const recs = await rRes.json();
+      document.getElementById('snap-grid').innerHTML = snaps.map(s => `
+        <div class="tile"><div class="tile-video"><img src="/api/v1/snapshots/${s.id}/file" /></div>
+        <div class="tile-head"><span>${new Date(s.takenAt).toLocaleString()}</span><span>${s.width}×${s.height}</span></div></div>`).join('');
+      document.getElementById('rec-table').innerHTML = recs.map(r => `
+        <tr><td>${new Date(r.startedAt).toLocaleString()}</td><td>${r.codec || ''}</td><td>${r.sizeBytes} B</td><td class="muted">${r.filePath}</td></tr>`).join('');
+    }
+
+    async function loadHealth() {
+      const [hRes, eRes] = await Promise.all([api('/api/v1/system/health'), api('/api/v1/events')]);
+      const h = await hRes.json();
+      const ev = await eRes.json();
+      document.getElementById('health-rollup').innerHTML =
+        `<span class="pill">Total: ${h.rollup.total}</span>
+         <span class="pill">Online: ${h.rollup.online}</span>
+         <span class="pill">Attention: ${h.rollup.attention}</span>
+         <span class="pill">Offline: ${h.rollup.offline}</span>`;
+      document.getElementById('health-table').innerHTML = h.cameras.map(c => `
+        <tr><td>${c.name}</td><td>${c.host}</td><td><span class="status-dot ${c.status}"></span>${c.status}</td><td class="muted">${c.reason}</td></tr>`).join('');
+      document.getElementById('events-table').innerHTML = ev.map(e => `
+        <tr><td>${new Date(e.occurredAt).toLocaleString()}</td><td>${e.kind}</td><td>${e.source || ''}</td><td>${e.summary || ''}</td></tr>`).join('');
+    }
+
+    (async () => {
+      try {
+        const res = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
+        if (res.ok) { showApp(); await loadAll(); }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

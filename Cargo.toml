@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/openipc-core",
+    "crates/openipc-infra",
+    "crates/openipc-devices",
+    "crates/openipc-video",
+    "crates/openipc-web",
+    "crates/openipc-desktop",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+openipc-core = { path = "crates/openipc-core" }
+openipc-infra = { path = "crates/openipc-infra" }
+openipc-devices = { path = "crates/openipc-devices" }
+openipc-video = { path = "crates/openipc-video" }
+openipc-web = { path = "crates/openipc-web" }
+
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+async-trait = "0.1"
+futures-util = "0.3"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = { version = "2", features = ["serde"] }
+base64 = "0.22"
+hex = "0.4"
+sha1 = "0.10"
+sha2 = "0.10"
+md-5 = "0.10"
+hmac = "0.12"
+pbkdf2 = "0.12"
+aes-gcm = "0.10"
+rand = "0.8"
+subtle = "2"
+bitflags = { version = "2", features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled", "chrono", "uuid"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
+roxmltree = "0.20"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+eframe = "0.31"
+egui = "0.31"
+clap = { version = "4", features = ["derive"] }
+dirs = "6"
+if-addrs = "0.13"

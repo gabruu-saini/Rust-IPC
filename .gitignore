@@ -1,0 +1,16 @@
+/target/
+**/*.rs.bk
+*.pdb
+*.db
+*.db-shm
+*.db-wal
+logs/
+recordings/
+snapshots/
+secrets.bin
+secrets.salt
+web-users.json
+usersettings.json
+.env
+.DS_Store
+Thumbs.db
